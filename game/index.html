@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LETTERTIDE — hold back the sea with words</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    background: linear-gradient(180deg, #071a33 0%, #0b2c4d 42%, #0e4a66 72%, #12708a 100%);
+    color: #eef7f4; overflow: hidden; user-select: none;
+  }
+  #stars { position: fixed; inset: 0; pointer-events: none; }
+  #moon {
+    position: fixed; top: 34px; right: 72px; width: 74px; height: 74px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 34%, #fffbe8, #f4e3ac 62%, #dfc078);
+    box-shadow: 0 0 46px 12px rgba(244,227,172,.35); pointer-events: none;
+  }
+  #app { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; padding: 18px 24px 0; }
+  header { width: min(1180px, 100%); display: flex; justify-content: space-between; align-items: flex-start; z-index: 5; }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif; font-size: 44px; letter-spacing: .14em; font-weight: 700;
+    color: #fdf6d8; text-shadow: 0 2px 0 #0a3550, 0 6px 22px rgba(0,0,0,.45);
+  }
+  h1 .tide { color: #7fe3d0; }
+  .tagline { font-size: 15px; letter-spacing: .22em; text-transform: uppercase; color: #bfe6dd; margin-top: 2px; }
+  #hud { display: flex; gap: 12px; }
+  .stat {
+    background: rgba(4, 32, 54, .72); border: 1px solid rgba(127,227,208,.35); border-radius: 14px;
+    padding: 8px 16px; text-align: center; min-width: 96px; backdrop-filter: blur(3px);
+  }
+  .stat .label { font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: #9fd8cb; }
+  .stat .value { font-size: 28px; font-weight: 800; line-height: 1.15; color: #fff; }
+  .stat.combo-hot { border-color: #ffb84d; box-shadow: 0 0 18px rgba(255,184,77,.45); }
+  .stat.combo-hot .value { color: #ffd27f; }
+
+  #stage { position: relative; width: min(1180px, 100%); flex: 1; display: flex; flex-direction: column; align-items: center; z-index: 4; }
+  #banner {
+    margin-top: 20px; min-height: 52px; font-family: Georgia, serif; font-size: 34px; font-weight: 700;
+    color: #fdf6d8; text-shadow: 0 3px 14px rgba(0,0,0,.5); text-align: center; transition: opacity .25s;
+  }
+  #banner small { display: block; font-family: "Avenir Next", system-ui, sans-serif; font-size: 16px; letter-spacing: .18em; text-transform: uppercase; color: #a9e8da; margin-top: 2px; }
+  #banner.bad { color: #ff9d8a; }
+
+  #wordRow { display: flex; gap: 8px; margin-top: 14px; min-height: 76px; align-items: center; }
+  .slot {
+    width: 62px; height: 72px; border-radius: 12px; display: grid; place-items: center;
+    font-size: 40px; font-weight: 800; text-transform: uppercase;
+    background: rgba(255,255,255,.08); border: 2px dashed rgba(191,230,221,.45); color: transparent;
+  }
+  .slot.filled {
+    background: linear-gradient(180deg, #fff8e1, #f3dfae); color: #173a52; border: 2px solid #d9b96a;
+    box-shadow: 0 6px 0 #b98f3e, 0 12px 22px rgba(0,0,0,.35); animation: pop .16s ease-out;
+  }
+  .slot.golden { background: linear-gradient(180deg, #ffe98a, #ffb84d); border-color: #ffdf7e; }
+  @keyframes pop { from { transform: translateY(10px) scale(.9); } to { transform: none; } }
+  .shake { animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+
+  #rack { display: flex; gap: 12px; margin-top: 26px; padding: 16px 20px; border-radius: 20px;
+    background: linear-gradient(180deg, rgba(88,58,32,.92), rgba(64,40,20,.95));
+    box-shadow: inset 0 2px 0 rgba(255,220,160,.35), 0 16px 34px rgba(0,0,0,.45); }
+  .tile {
+    position: relative; width: 76px; height: 86px; border-radius: 14px; cursor: pointer; border: none;
+    background: linear-gradient(180deg, #fffaf0, #f0dcb2); color: #173a52;
+    font-size: 46px; font-weight: 800; text-transform: uppercase; font-family: inherit;
+    box-shadow: 0 7px 0 #c49b52, 0 14px 24px rgba(0,0,0,.4); transition: transform .12s, opacity .15s;
+  }
+  .tile:hover { transform: translateY(-5px); }
+  .tile .pts { position: absolute; right: 7px; bottom: 5px; font-size: 15px; font-weight: 700; color: #8a6a2f; }
+  .tile.used { opacity: .18; transform: translateY(6px) scale(.94); pointer-events: none; }
+  .tile.golden { background: linear-gradient(180deg, #fff3b0, #ffc44d); box-shadow: 0 7px 0 #c47f1a, 0 0 26px rgba(255,196,77,.75); }
+  .tile.golden::after { content: "×3"; position: absolute; left: 7px; top: 5px; font-size: 15px; font-weight: 800; color: #8a5a00; }
+
+  #controls { display: flex; gap: 12px; margin-top: 22px; }
+  .btn {
+    font-family: inherit; font-size: 17px; font-weight: 800; letter-spacing: .08em; cursor: pointer;
+    padding: 13px 30px; border-radius: 999px; border: 2px solid rgba(127,227,208,.6);
+    background: rgba(6,42,66,.8); color: #d9f5ec; transition: transform .1s, background .15s;
+  }
+  .btn:hover { transform: translateY(-2px); background: rgba(10,64,94,.9); }
+  .btn.primary { background: linear-gradient(180deg, #2fd3ae, #14957c); border-color: #7fe3d0; color: #04302a; box-shadow: 0 8px 24px rgba(47,211,174,.4); }
+  .btn .key { opacity: .65; font-weight: 600; font-size: 13px; margin-left: 6px; }
+
+  #found {
+    position: absolute; right: 0; top: 96px; width: 196px; max-height: 330px; overflow: hidden;
+    background: rgba(4,32,54,.66); border: 1px solid rgba(127,227,208,.3); border-radius: 16px; padding: 14px 16px;
+  }
+  #found h2 { font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: #9fd8cb; margin-bottom: 8px; }
+  #found li { list-style: none; font-size: 17px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 0; color: #eafaf4; }
+  #found li span { float: right; color: #ffd27f; font-size: 15px; }
+  #hint { margin-top: 16px; font-size: 15px; color: #c4e9df; letter-spacing: .04em; text-align: center; }
+  #hint b { color: #fdf6d8; }
+
+  #sea { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none; transition: height .35s ease-out; }
+  #sea .water { position: absolute; inset: 26px 0 0; background: linear-gradient(180deg, rgba(38,178,199,.82), rgba(8,84,120,.96)); }
+  #sea svg { position: absolute; top: 0; left: 0; width: 200%; height: 30px; animation: drift 7s linear infinite; }
+  #sea svg.back { opacity: .45; animation-duration: 11s; animation-direction: reverse; }
+  @keyframes drift { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  #tideLabel {
+    position: fixed; left: 26px; bottom: 18px; z-index: 6; font-size: 13px; letter-spacing: .22em;
+    text-transform: uppercase; color: #dff6ef; text-shadow: 0 2px 8px rgba(0,0,0,.6);
+  }
+  #tideBar { width: 210px; height: 12px; border-radius: 999px; background: rgba(255,255,255,.18); margin-top: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,.35); }
+  #tideFill { height: 100%; width: 20%; border-radius: 999px; background: linear-gradient(90deg, #2fd3ae, #ffd27f, #ff7a5c); transition: width .35s; }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+    background: rgba(3, 22, 40, .55); backdrop-filter: blur(2px);
+  }
+  .card {
+    width: min(680px, 92vw); background: linear-gradient(180deg, #fdf6d8, #f3e2b3); color: #173a52;
+    border-radius: 26px; padding: 36px 44px 32px; text-align: center;
+    box-shadow: 0 30px 70px rgba(0,0,0,.55), inset 0 2px 0 #fff; border: 3px solid #d9b96a;
+  }
+  .card h2 { font-family: Georgia, serif; font-size: 52px; letter-spacing: .1em; }
+  .card h2 .tide { color: #0e7d6b; }
+  .card .sub { font-size: 17px; letter-spacing: .2em; text-transform: uppercase; color: #6b5a33; margin: 4px 0 20px; }
+  .rules { text-align: left; font-size: 19px; line-height: 1.45; margin: 0 auto 22px; max-width: 540px; }
+  .rules li { margin: 9px 0 9px 22px; }
+  .rules b { color: #0e7d6b; }
+  .example { display: flex; gap: 6px; justify-content: center; margin-bottom: 24px; }
+  .example span {
+    width: 46px; height: 52px; display: grid; place-items: center; font-size: 28px; font-weight: 800;
+    background: #fffaf0; border: 2px solid #d9b96a; border-radius: 10px; box-shadow: 0 4px 0 #c49b52; text-transform: uppercase;
+  }
+  .example em { align-self: center; font-style: normal; font-weight: 800; color: #0e7d6b; font-size: 19px; margin-left: 8px; }
+  .card .btn { font-size: 21px; padding: 15px 46px; }
+  .stats { display: flex; gap: 14px; justify-content: center; margin: 18px 0 26px; }
+  .stats > div { background: rgba(255,255,255,.55); border: 2px solid #e2cb92; border-radius: 16px; padding: 12px 20px; min-width: 128px; }
+  .stats .n { font-size: 29px; font-weight: 800; }
+  .stats .l { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: #6b5a33; }
+  .hidden { display: none !important; }
+  .floatPts {
+    position: fixed; z-index: 8; font-size: 34px; font-weight: 800; color: #ffd27f;
+    text-shadow: 0 3px 12px rgba(0,0,0,.55); pointer-events: none; animation: rise 1.15s ease-out forwards;
+  }
+  @keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-92px); } }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div id="moon"></div>
+
+<div id="app">
+  <header>
+    <div>
+      <h1>LETTER<span class="tide">TIDE</span></h1>
+      <div class="tagline">Hold back the sea with words</div>
+    </div>
+    <div id="hud">
+      <div class="stat"><div class="label">Score</div><div class="value" id="score">0</div></div>
+      <div class="stat"><div class="label">Wave</div><div class="value" id="wave">1 / 5</div></div>
+      <div class="stat" id="comboStat"><div class="label">Combo</div><div class="value" id="combo">×1</div></div>
+      <div class="stat"><div class="label">Best word</div><div class="value" id="best" style="font-size:21px;padding-top:5px">—</div></div>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="banner"></div>
+    <div id="wordRow"></div>
+    <div id="rack"></div>
+    <div id="controls">
+      <button class="btn primary" id="submitBtn">CAST WORD<span class="key">Enter</span></button>
+      <button class="btn" id="clearBtn">Clear<span class="key">Esc</span></button>
+      <button class="btn" id="shuffleBtn">Shuffle<span class="key">Tab</span></button>
+    </div>
+    <div id="hint">Type or click tiles to build a word of <b>3+ letters</b>. Longer words push the tide back further. Survive <b>5 waves</b> to reach dawn.</div>
+    <div id="found"><h2>Words cast</h2><ul id="foundList"></ul></div>
+  </div>
+</div>
+
+<div id="sea">
+  <svg class="back" viewBox="0 0 2400 30" preserveAspectRatio="none"><path d="M0,18 Q75,4 150,18 T300,18 T450,18 T600,18 T750,18 T900,18 T1050,18 T1200,18 T1350,18 T1500,18 T1650,18 T1800,18 T1950,18 T2100,18 T2250,18 T2400,18 L2400,30 L0,30 Z" fill="#57c8dd"/></svg>
+  <svg viewBox="0 0 2400 30" preserveAspectRatio="none"><path d="M0,20 Q75,6 150,20 T300,20 T450,20 T600,20 T750,20 T900,20 T1050,20 T1200,20 T1350,20 T1500,20 T1650,20 T1800,20 T1950,20 T2100,20 T2250,20 T2400,20 L2400,30 L0,30 Z" fill="#26b2c7"/></svg>
+  <div class="water"></div>
+</div>
+<div id="tideLabel">The tide<div id="tideBar"><div id="tideFill"></div></div></div>
+
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <h2>LETTER<span class="tide">TIDE</span></h2>
+    <div class="sub">Hold back the sea with words</div>
+    <ul class="rules">
+      <li>The tide is rising over your letter rack. <b>Build words</b> from the 8 tiles — type them or click.</li>
+      <li>Every word you cast <b>pushes the sea back</b>. Longer words push much further, and quick words build a <b>combo multiplier</b>.</li>
+      <li>Golden tiles score <b>×3</b>. Survive <b>5 waves</b> until dawn — if the tide covers the rack, the sea wins.</li>
+    </ul>
+    <div class="example"><span>t</span><span>i</span><span>d</span><span>e</span><em>→ the sea retreats!</em></div>
+    <button class="btn primary" id="playBtn">▶&nbsp; Start casting</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endOverlay">
+  <div class="card">
+    <h2 id="endTitle">DAWN BREAKS</h2>
+    <div class="sub" id="endSub">You held back the sea</div>
+    <div class="stats">
+      <div><div class="n" id="endScore">0</div><div class="l">Score</div></div>
+      <div><div class="n" id="endWords">0</div><div class="l">Words cast</div></div>
+      <div><div class="n" id="endBest">—</div><div class="l">Best word</div></div>
+      <div><div class="n" id="endWave">5</div><div class="l">Waves held</div></div>
+    </div>
+    <button class="btn primary" id="againBtn">↻&nbsp; Play again</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+// The Lettertide lexicon: common English words a player might plausibly cast.
+// Plurals and -ed/-ing forms of listed words are accepted by rule (see isWord),
+// so they are not repeated here. Racks are seeded from long words in this list,
+// which guarantees every rack can make at least one big word.
+const LEXICON = [
+"sea tide wave shore beach coast ocean storm cloud rain wind snow hail mist fog dew frost ice",
+"sand shell pearl coral reef rock stone cliff cave dune marsh lake river stream brook pond pool",
+"boat ship sail mast deck hull port dock pier anchor rope knot net hook fish crab clam squid eel",
+"whale shark seal otter gull tern heron duck swan goose frog toad snail worm bee ant moth wasp",
+"cat dog horse cow pig sheep goat deer bear wolf fox lion tiger zebra monkey donkey camel llama",
+"bird wing feather nest egg beak claw tail paw hoof horn mane fur wool silk cotton linen leather",
+"tree leaf branch root trunk bark pine oak maple birch cedar palm fern moss grass flower rose",
+"tulip daisy lily iris violet orchid petal seed fruit apple pear peach plum grape melon lemon",
+"orange banana mango kiwi berry cherry fig date olive almond walnut hazel acorn wheat oat rice",
+"corn bean pea carrot potato onion garlic pepper tomato cucumber lettuce cabbage spinach herb mint",
+"basil thyme sage rosemary ginger cinnamon honey sugar salt flour butter cheese milk cream yogurt",
+"bread cake pie cookie candy chocolate coffee tea juice water soda wine beer soup salad pasta pizza",
+"house home room door window wall roof floor stair hall kitchen bathroom bedroom garden porch fence",
+"gate path road street bridge town city village farm barn field forest mountain valley desert island",
+"sun moon star sky dawn dusk night day morning evening noon midnight spring summer autumn winter season",
+"fire flame smoke ash ember spark candle lamp light shadow dark bright glow shine glitter crystal glass",
+"gold silver copper iron steel bronze brass tin lead zinc marble granite diamond ruby emerald sapphire",
+"book page story poem song music dance drum guitar piano violin trumpet flute bell horn voice choir",
+"king queen prince crown throne castle knight sword shield spear arrow bow armor helmet banner jewel",
+"happy brave calm clever gentle honest jolly kind lively merry noble proud quick quiet rapid ready",
+"steady strong swift tender vivid warm wise witty young zealous bold bright cheerful daring eager",
+"run jump swim climb dive fly walk march dance spin leap crawl slide glide swing bounce roll throw",
+"catch kick hit push pull lift carry drag drop shake stir pour fill empty open close lock unlock",
+"build break make mend sew knit weave paint draw write read sing play laugh smile cry shout whisper",
+"think dream wish hope love like want need try help teach learn grow plant water harvest cook bake",
+"eat drink sleep wake rest sit stand lie kneel bend stretch reach point wave nod bow wink grin frown",
+"big small tall short long wide narrow thick thin heavy light hard soft rough smooth sharp blunt",
+"hot cold warm cool wet dry clean dirty fresh stale sweet sour bitter salty spicy mild rich plain",
+"red blue green yellow purple orange pink brown black white gray golden silvery rosy azure crimson scarlet",
+"north south east west left right up down high low near far here there inside outside above below",
+"today tomorrow yesterday always never often sometimes soon late early now then when where why how",
+"friend family mother father sister brother baby child woman man people person lady gentleman neighbor guest",
+"teacher doctor nurse farmer baker artist singer writer reader leader chief guard soldier sailor captain pirate",
+"school market shop store bank hotel office library museum theater cinema park zoo circus fair parade",
+"train plane car bus bike boat ship truck tractor wagon cart sled kite balloon rocket submarine helicopter",
+"table chair desk bed sofa lamp mirror clock watch phone camera computer keyboard screen printer radio",
+"shirt dress coat hat glove scarf boot shoe sock skirt pants jacket sweater belt button pocket zipper",
+"hand foot head eye ear nose mouth tooth tongue neck shoulder arm elbow wrist finger thumb knee ankle",
+"heart brain bone blood skin hair face cheek chin forehead eyebrow eyelash lip jaw throat chest back",
+"word letter sentence story riddle puzzle game play toy ball doll block card dice chess checkers domino",
+"magic dragon wizard witch fairy goblin troll elf dwarf giant unicorn phoenix griffin mermaid centaur sphinx",
+"treasure map compass lantern torch candle mirror key lock chain ring necklace bracelet earring crown scepter",
+"journey voyage adventure quest mission voyage harbor lighthouse beacon signal flag banner emblem crest motto",
+"winter summer spring autumn harvest festival holiday birthday wedding picnic campfire storyteller wanderer traveler",
+"anchor beacon current drift ebb flow foam gale harbor inlet jetty kelp lagoon marina nautical offshore",
+"pelican quay ripple sailor seagull shallows shoal spray squall surge swell tempest tidal undertow voyage",
+"waterline wharf windward yawl zephyr albatross barnacle breakwater castaway dinghy estuary fathom galleon",
+"horizon islander jellyfish keel lighthouse masthead narwhal oceanfront plankton quarterdeck rigging sandbar",
+"seashell shoreline starfish tidepool treasure trove whirlpool windlass yardarm ballast binnacle capstan",
+"driftwood ebbtide floodgate gangplank harpoon jettison keelson landlubber mainsail mooring neap oarlock",
+"porthole reefknot rigging rowboat sailcloth saltwater sandcastle seafoam seaglass seawall shipwreck",
+"signalflag skiff spinnaker starboard sterncastle stormcloud surfboard tidalwave topsail tradewind trawler",
+"undertow wakeboard watchtower wavecrest weatherdeck whitecap windjammer windsurf yawning zephyrbreeze",
+].join(" ");
+const LEXICON2 = [
+"time year way day thing man world life hand part child eye woman place work week case point",
+"government company system program question night play point home water room mother area money story fact",
+"month lot right study book eye job word business issue side kind head house service friend father power",
+"hour game line end member law car city community name team minute idea body information back parent face",
+"others level office door health person art war history party result change morning reason research girl boy",
+"moment air teacher force education love human nature light music paper space ground form event official matter",
+"everyone center couple site end project activity star table need oil situation cost industry figure street image",
+"itself phone either data cover quite picture clear practice piece land recent describe product doctor wall patient",
+"worker news test movie north love personal support simply technology catch step baby computer type attention draw",
+"film republican tree source red nearly organization choose cause hair look point century evidence window difficult listen",
+"soon culture billion chance brother energy period course summer plant likely respondent material population well discuss response",
+"pick serious date subject everyone center dog identity simply foreign drop recently court kill officer film republican",
+"able acid aged also area army atom aunt auto away axis baby back bake bald ball band bank bare",
+"bark barn base bash bath bead beak beam bean bear beat beef been beer bell belt bend bent berg",
+"best beta bias bide bier bike bile bill bind bird bite blew blog blot blow blue blur boar boat",
+"body boil bold bolt bomb bond bone book boom boot bore born boss both bout bowl brag bran brat",
+"bred brew brick bride brief brig brim bring brink briny brisk broad broil broke brook broom broth brow",
+"buck budge buff build bulb bulk bull bump bunch bunk buoy burn bury bush bust busy butt byte cafe",
+"cage cake calf call calm came camp cane cape card care carp cart case cash cast cave ceil cell",
+"cent chap char chat chef chew chic chin chip chop cite city clad clam clan clap claw clay clip",
+"clog club clue coal coat code coil coin cold colt comb come cone cook cool cope copy cord core",
+"cork corn cost cosy cote cove crab cram crew crib crop crow cube cult curb cure curl curt cute",
+"dace daft dahl dais dale dame damp dana dane dang dank dare dark darn dart dash data date dawn",
+"dead deaf deal dean dear debt deck deed deem deep deer deft defy deli dell demo dens dent deny",
+"desk dial dice died diet dime dine ding dint dire dirt disc dish disk ditch dive dock doll dome",
+"done dong doom door dope dorm dose dote dour dove down doze drag dram draw dray dreg drew drip",
+"drop drum dual duck duct dude duel dues duet dull duly dumb dump dune dung dunk dupe dusk dust",
+"duty dyed dyer each earl earn ease east easy echo edge edit eggs elder elect elite else emit ends",
+"enemy enjoy ennui ensue enter entry envoy envy epic erase erect erode error erupt essay ester ethic",
+"ethos evade event every evict evoke exact exalt exam exile exist exit exotic expand expect expel expert",
+"expire export expose extend extra exude exult fable face fact fade fail fain fair fake fall fame",
+"fancy fang fare farm faro fart fast fate fawn fear feat feed feel feet fell felt fend fern fest",
+"feta feud fiat fica fico fief fife file fill film find fine fire firm first fish fist fits five",
+"flag flak flam flap flat flaw flax flay flea fled flee fleet flesh flew flex flick flier flies fling",
+"flint flip flirt flit float flock floe flog flood floor flop flora floss flour flow flub flue fluff",
+"fluid fluke flume flung flunk flush flute flux foam focal focus foggy foil fold folk fond font food",
+"fool foot ford fore fork form fort forty forum forward foss foul found fount four fowl foxy frac frag",
+"frail frame franc frank fraud fray freak free freeze freight french fresh fret friar fried friend frill fring",
+"frisk frisky frit frock frog from front frost froth frown froze fruit fudge fuel full fully fume fumy",
+"fund fungi funk funny furl furor furry fury fuse fuss fussy fuzz fuzzy gain gala gale gall game",
+"gamin gamut gang gape garb garden garlic garnet gasp gate gather gaudy gauge gaunt gauze gave gawk",
+"gawp gaze gear gecko geese gender gene genius genre gent germ ghost giant gift gild gill gilt gimlet",
+"ginger gink gird girl girn giro girt gist give given giver glad glam gland glare glass glaze gleam",
+"glean glee glen glib glide glim glint gloat glob globe gloom glory gloss glove glow glue glum glut",
+"glyph gnarl gnash gnat gnaw gnome goad goal goat goggle going gold golf gone gong good goof goon",
+"goop goose gore gorge gorm gorp gosh goth gouge gourd gout govern gown grab grace grade graft grail",
+"grain gram grand grant grape graph grasp grass grate grave gravy gray graze great greed greek green greet",
+"grey grid grief grill grim grin grind grip grit groan groat grog groin groom grope gross grot group",
+"grout grove grow growl grown grub grudge gruel gruff grunt guard guava guess guest guide guild guilt",
+"guise gulch gulf gull gulp gunk guru gush gust habit hack hail hair half hall halo halt halve",
+"hand hang hank happen happy hard hare hark harm harp harsh hart hash hasp hast hatch hate hath haul",
+"haunt have havoc hawk haze hazy head heal heap hear heart heat heath heave heavy heck hedge heed",
+"heel heft heigh heir held hell helm help hemp hence herb herd here herm hero herr hers hest hew",
+"hick hide high hike hill hilt hind hint hire hiss hist hitch hive hoard hoarse hoax hock hold hole",
+"holly holt holy home hone honk hood hoof hook hoop hoot hope horn hose host hotel hound hour house",
+"hove howl hue huff huge hull hump hung hunk hunt hurdle hurl hurt hush husk hussy hutch hydra hymn",
+"hype hypo icon idea idle idol igloo ileum ilia image imago imbue imply inane inch income index indue",
+"inert infamy infect infer infix inflow influx info ingot inhale inherit injure inlet inly inmost inner input",
+"inset inside insist inspect inspire install insult intact intake intend intent intern inure invade invent invert invest",
+"invite invoke inward iota irate iris iron isle issue item ivory jack jade jail jazz jeans jeep jeer",
+"jeez jell jelly jerk jest jewel jilt jink jinn jinx jive jock john join joint joke jolt josh joule",
+"jowl judge juice julep july jump junk junto jury just kale keen keep kelp kept kerf kern ketch kettle",
+"khan kick kiln kilt kind king kink kino kiosk kiss kite kith kitty kiwi knack knap knave knead knee",
+"knew knife knit knob knock knoll knot know koala kohl kola kook kora koto krait kraut krill krona",
+"krone kudo kudzu kumis kurd kvass kyat kyle kyrie label labor lace lack lady laid lain lair lake",
+"lama lamb lame lamp land lane lang lank lapse lard large lark lash lass last latch late lath laud",
+"laugh lava lawn laws lazy lead leaf leak lean leap learn lease leash least leave ledge leech leek leer",
+"left legal leggy legs leisure lemon lend lens lent leopard lesson letter level lever liberty library",
+].join(" ");
+
+// ---- Lettertide game logic -------------------------------------------------
+// The tide rises on its own; every word you cast pushes it back. Longer words
+// push much further, quick casts build a combo, golden tiles score triple.
+// Survive five waves (the tide rises faster each wave) to reach dawn.
+const WORDS = new Set((LEXICON + " " + LEXICON2).split(/\s+/).filter(Boolean));
+const SEEDS = [...WORDS].filter((w) => w.length >= 7 && w.length <= 8);
+const VALUES = { a:1,b:3,c:3,d:2,e:1,f:4,g:2,h:4,i:1,j:8,k:5,l:1,m:3,n:1,o:1,p:3,q:10,r:1,s:1,t:1,u:1,v:4,w:4,x:8,y:4,z:10 };
+const BAG = "aaaaaaaaabbccddddeeeeeeeeeeeeffggghhiiiiiiiiijkllllmmnnnnnnooooooooppqrrrrrrssssttttttuuuuvvwwxyyz";
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const shot = params.get("shot");
+let rngState = (parseInt(params.get("seed") || "0", 10) || (Date.now() % 2147483647)) >>> 0;
+function rand() { rngState = (rngState * 1664525 + 1013904223) >>> 0; return rngState / 4294967296; }
+function pick(arr) { return arr[Math.floor(rand() * arr.length)]; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function isWord(w) {
+  if (WORDS.has(w)) return true;
+  if (w.endsWith("s") && WORDS.has(w.slice(0, -1))) return true;               // plurals
+  if (w.endsWith("es") && WORDS.has(w.slice(0, -2))) return true;
+  if (w.endsWith("ed") && (WORDS.has(w.slice(0, -2)) || WORDS.has(w.slice(0, -1)))) return true;
+  if (w.endsWith("ing") && (WORDS.has(w.slice(0, -3)) || WORDS.has(w.slice(0, -3) + "e"))) return true;
+  if (w.endsWith("er") && WORDS.has(w.slice(0, -2))) return true;
+  if (w.endsWith("ly") && WORDS.has(w.slice(0, -2))) return true;
+  return false;
+}
+
+const G = {
+  playing: false, score: 0, wave: 1, combo: 1, comboTimer: 0, tide: 18,
+  rack: [], chosen: [], found: [], best: "", bestPts: 0, lastCast: 0, waveTime: 0,
+};
+const WAVE_SECONDS = 45;
+
+function newRack() {
+  const seed = pick(SEEDS);
+  const letters = shuffle(seed.split(""));
+  while (letters.length < 8) letters.push(BAG[Math.floor(rand() * BAG.length)]);
+  G.rack = letters.slice(0, 8).map((ch) => ({ ch, golden: false, used: false }));
+  G.rack[Math.floor(rand() * 8)].golden = true;
+  G.chosen = [];
+  renderRack(); renderWord();
+}
+function refillRack() {
+  // Used tiles wash away and fresh letters wash in; keep at least two vowels.
+  for (const t of G.rack) if (t.used) { t.ch = BAG[Math.floor(rand() * BAG.length)]; t.golden = rand() < 0.09; t.used = false; }
+  const vowels = G.rack.filter((t) => "aeiou".includes(t.ch)).length;
+  if (vowels < 2) { G.rack[0].ch = pick("aeiou".split("")); G.rack[1].ch = pick("aeiou".split("")); }
+  G.chosen = [];
+  renderRack(); renderWord();
+}
+function renderRack() {
+  $("rack").innerHTML = G.rack.map((t, i) =>
+    `<button class="tile${t.used ? " used" : ""}${t.golden ? " golden" : ""}" data-i="${i}">${t.ch}<span class="pts">${VALUES[t.ch]}</span></button>`).join("");
+  for (const el of $("rack").children) el.onclick = () => chooseTile(+el.dataset.i);
+}
+function renderWord() {
+  const word = G.chosen.map((i) => G.rack[i]);
+  let html = word.map((t) => `<div class="slot filled${t.golden ? " golden" : ""}">${t.ch}</div>`).join("");
+  for (let i = word.length; i < 5; i++) html += `<div class="slot">·</div>`;
+  $("wordRow").innerHTML = html;
+}
+function renderHud() {
+  $("score").textContent = G.score.toLocaleString("en-US");
+  $("wave").textContent = `${Math.min(G.wave, 5)} / 5`;
+  $("combo").textContent = "×" + G.combo;
+  $("comboStat").classList.toggle("combo-hot", G.combo >= 3);
+  $("best").textContent = G.best ? G.best.toUpperCase() : "—";
+  $("tideFill").style.width = Math.min(100, G.tide) + "%";
+  $("sea").style.height = (6 + G.tide * 0.52) + "vh";
+  $("foundList").innerHTML = G.found.slice(-9).reverse()
+    .map((f) => `<li>${f.word}<span>+${f.pts}</span></li>`).join("");
+}
+function banner(main, sub, bad) {
+  const b = $("banner");
+  b.innerHTML = main + (sub ? `<small>${sub}</small>` : "");
+  b.classList.toggle("bad", !!bad);
+  b.style.opacity = 1;
+}
+let audio = null;
+function beep(freq, dur, type) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) { /* sound is optional */ }
+}
+function chooseTile(i) {
+  if (!G.playing || G.rack[i].used) return;
+  G.rack[i].used = true; G.chosen.push(i);
+  beep(520 + G.chosen.length * 60, 0.09, "triangle");
+  renderRack(); renderWord();
+}
+function unchoose() {
+  const i = G.chosen.pop();
+  if (i !== undefined) { G.rack[i].used = false; renderRack(); renderWord(); }
+}
+function clearWord() {
+  for (const i of G.chosen) G.rack[i].used = false;
+  G.chosen = []; renderRack(); renderWord();
+}
+function castWord() {
+  if (!G.playing) return;
+  const tiles = G.chosen.map((i) => G.rack[i]);
+  const word = tiles.map((t) => t.ch).join("");
+  if (word.length < 3) { banner("Too short", "words need 3+ letters", true); beep(160, 0.18, "sawtooth"); return; }
+  if (G.found.some((f) => f.word === word)) { banner("Already cast", word.toUpperCase() + " is in your log", true); beep(160, 0.18, "sawtooth"); return; }
+  if (!isWord(word)) {
+    banner("Not a word", "the sea shrugs at " + word.toUpperCase(), true);
+    $("wordRow").classList.remove("shake"); void $("wordRow").offsetWidth; $("wordRow").classList.add("shake");
+    G.tide = Math.min(100, G.tide + 2.5); G.combo = 1;
+    beep(130, 0.25, "sawtooth"); renderHud(); return;
+  }
+  const now = performance.now();
+  G.combo = (now - G.lastCast < 7000) ? Math.min(8, G.combo + 1) : 1;
+  G.lastCast = now; G.comboTimer = 7;
+  let pts = tiles.reduce((s, t) => s + VALUES[t.ch] * (t.golden ? 3 : 1), 0);
+  pts = pts * word.length * G.combo;
+  const push = 3 + word.length * word.length * 0.55;
+  G.tide = Math.max(4, G.tide - push);
+  G.score += pts;
+  G.found.push({ word, pts });
+  if (pts > G.bestPts) { G.bestPts = pts; G.best = word; }
+  const praise = word.length >= 7 ? "Magnificent!" : word.length >= 6 ? "The sea retreats!" :
+    word.length >= 5 ? "Strong cast!" : word.length >= 4 ? "Nice splash!" : "Cast!";
+  banner(`${word.toUpperCase()} &nbsp;+${pts}`, `${praise} combo ×${G.combo}`);
+  const f = document.createElement("div");
+  f.className = "floatPts"; f.textContent = "+" + pts;
+  f.style.left = (innerWidth / 2 - 40 + rand() * 80) + "px"; f.style.top = "300px";
+  document.body.appendChild(f); setTimeout(() => f.remove(), 1200);
+  beep(440 + word.length * 70, 0.22, "triangle");
+  setTimeout(() => beep(660 + word.length * 70, 0.2, "triangle"), 90);
+  refillRack(); renderHud();
+}
+function endGame(won) {
+  G.playing = false;
+  $("endTitle").textContent = won ? "🌅 DAWN BREAKS" : "🌊 THE SEA WINS";
+  $("endSub").textContent = won ? "You held back the tide through all five waves"
+    : `The tide covered the rack in wave ${G.wave}`;
+  $("endScore").textContent = G.score.toLocaleString("en-US");
+  $("endWords").textContent = G.found.length;
+  $("endBest").textContent = G.best ? G.best.toUpperCase() : "—";
+  $("endWave").textContent = Math.min(G.wave, 5) + " / 5";
+  $("endOverlay").classList.remove("hidden");
+  beep(won ? 784 : 196, 0.5, "triangle");
+}
+function startGame() {
+  Object.assign(G, { playing: true, score: 0, wave: 1, combo: 1, comboTimer: 0, tide: 18,
+    found: [], best: "", bestPts: 0, lastCast: 0, waveTime: 0 });
+  $("startOverlay").classList.add("hidden");
+  $("endOverlay").classList.add("hidden");
+  banner("Wave 1", "the tide is coming in — cast words!");
+  newRack(); renderHud();
+}
+let lastTick = performance.now();
+function tick(now) {
+  const dt = Math.min(0.1, (now - lastTick) / 1000); lastTick = now;
+  if (G.playing) {
+    G.tide += dt * (1.05 + G.wave * 0.55);
+    G.waveTime += dt;
+    if (G.comboTimer > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) G.combo = 1; }
+    if (G.waveTime >= WAVE_SECONDS) {
+      G.waveTime = 0; G.wave++;
+      if (G.wave > 5) { renderHud(); endGame(true); }
+      else { G.tide = Math.max(14, G.tide - 16); banner(`Wave ${G.wave}`, "the tide rises faster now"); beep(587, 0.3, "triangle"); }
+    }
+    if (G.playing && G.tide >= 100) { G.tide = 100; renderHud(); endGame(false); }
+    renderHud();
+  }
+  requestAnimationFrame(tick);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { if (!G.playing) startGame(); else castWord(); }
+  else if (e.key === "Backspace") { e.preventDefault(); unchoose(); }
+  else if (e.key === "Escape") clearWord();
+  else if (e.key === "Tab") { e.preventDefault(); shuffle(G.rack); clearWord(); renderRack(); }
+  else if (/^[a-zA-Z]$/.test(e.key) && G.playing) {
+    const i = G.rack.findIndex((t) => !t.used && t.ch === e.key.toLowerCase());
+    if (i >= 0) chooseTile(i);
+  }
+});
+$("submitBtn").onclick = castWord;
+$("clearBtn").onclick = clearWord;
+$("shuffleBtn").onclick = () => { shuffle(G.rack); clearWord(); renderRack(); };
+$("playBtn").onclick = startGame;
+$("againBtn").onclick = startGame;
+
+// Starfield behind the moon.
+(function stars() {
+  const c = $("stars"), x = c.getContext("2d");
+  c.width = innerWidth; c.height = innerHeight;
+  for (let i = 0; i < 170; i++) {
+    x.globalAlpha = 0.25 + rand() * 0.75; x.fillStyle = "#eaf6ff";
+    x.beginPath(); x.arc(rand() * c.width, rand() * c.height * 0.62, rand() * 1.7 + 0.4, 0, 7); x.fill();
+  }
+})();
+
+// Deterministic demo states for the dossier screenshots (?shot=start|play|end).
+function demoState(kind) {
+  $("startOverlay").classList.add("hidden");
+  Object.assign(G, { playing: kind === "play", score: 2840, wave: 3, combo: 4, tide: 46,
+    found: [{ word: "tide", pts: 96 }, { word: "shore", pts: 240 }, { word: "lantern", pts: 1176 },
+            { word: "wave", pts: 128 }, { word: "pearl", pts: 300 }],
+    best: "lantern", bestPts: 1176 });
+  G.rack = "seawallx".split("").map((ch, i) => ({ ch, golden: i === 2, used: false }));
+  if (kind === "play") {
+    banner("LANTERN &nbsp;+1176", "Magnificent! combo ×4");
+    G.chosen = [3, 2, 5, 6]; // typing WALL, golden A
+    for (const i of G.chosen) G.rack[i].used = true;
+  } else if (kind === "end") {
+    G.wave = 5; G.tide = 12; G.score = 6930;
+    G.found.push({ word: "harbor", pts: 540 }, { word: "zephyr", pts: 720 });
+    banner("Wave 5 held", "dawn is breaking");
+    endGame(true); G.playing = false;
+  }
+  renderRack(); renderWord(); renderHud();
+}
+if (shot === "start") { newRack(); renderHud(); }
+else if (shot === "play" || shot === "end") demoState(shot);
+else { newRack(); renderHud(); }
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
